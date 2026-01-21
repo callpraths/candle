@@ -8,7 +8,7 @@
 //!  - Text to image models: [`stable_diffusion`] and [`wuerstchen`], ...
 //!  - Audio models: [`whisper`], [`encodec`], [`metavoice`], [`parler_tts`], ...
 //!  - Computer vision models: [`dinov2`], [`convmixer`], [`efficientnet`], ...
-//!  
+//!
 //! Some of the models also have quantized variants, e.g.  [`quantized_blip`], [`quantized_llama`] and  [`quantized_qwen2`].
 //!
 //! The implementations aim to be readable while maintaining good performance. For more information
@@ -32,6 +32,7 @@ pub mod dac;
 pub mod debertav2;
 pub mod deepseek2;
 pub mod depth_anything_v2;
+pub mod depth_anything_v3;
 pub mod dinov2;
 pub mod dinov2reg4;
 pub mod distilbert;
