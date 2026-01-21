@@ -1,14 +1,24 @@
 use candle::{DType, Module, Result, Tensor};
 use candle_nn::VarBuilder;
 
+use crate::models::depth_anything_v3::reference_view_selector::{
+    select_reference_view, ReferenceViewSelectionStrategy,
+};
+
 mod layers;
 
 #[derive(Debug, Clone, Copy)]
 pub struct DinoVisionTransformerConfig {
     patch_embed: layers::patch_embed::PatchEmbedConfig,
+    block: layers::block::BlockConfig,
+    rope: layers::rope::RopeConfig,
+
     embed_dim: usize,
     pos_embed_dim: usize,
     patch_size: usize,
+    depth: usize,
+    rope_start: usize,
+    alt_start: usize,
     interpolate_offset: f64,
 }
 
@@ -16,12 +26,17 @@ impl DinoVisionTransformerConfig {
     pub fn large() -> Self {
         Self {
             patch_embed: layers::patch_embed::PatchEmbedConfig::large(),
+            block: layers::block::BlockConfig::large(),
+            rope: layers::rope::RopeConfig::large(),
             embed_dim: 1024,
             // 1370 = (37 * 37) + 1.
             // 37 is the number of patches along row/column, calculated from image size and patch size.
             // In any case, what matters for us is that this matches the weights dimension.
             pos_embed_dim: 1370,
             patch_size: 14,
+            depth: 24,
+            rope_start: 8,
+            alt_start: 8,
             interpolate_offset: 0.1,
         }
     }
@@ -40,6 +55,7 @@ pub struct DinoVisionTransformer {
 
 struct Layers {
     patch_embed: layers::patch_embed::PatchEmbed,
+    blocks: Vec<layers::block::Block>,
 }
 
 impl DinoVisionTransformer {
@@ -47,11 +63,18 @@ impl DinoVisionTransformer {
         let vb = vb.pp("pretrained");
         let patch_embed =
             layers::patch_embed::PatchEmbed::new(config.patch_embed, vb.pp("patch_embed"))?;
+        let blocks = (0..config.depth)
+            .map(|i| layers::block::Block::new(config.block, vb.pp("blocks").pp(&format!("{}", i))))
+            .collect::<Result<Vec<layers::block::Block>>>()?;
+        // let rope = layers::rope::Rope::new(config.rope)?;
         Ok(Self {
             config,
             cls_token: vb.get((1, 1, config.embed_dim), "cls_token")?,
             pos_embed: vb.get((1, config.pos_embed_dim, config.embed_dim), "pos_embed")?,
-            layers: Layers { patch_embed },
+            layers: Layers {
+                patch_embed,
+                blocks,
+            },
         })
     }
 }
@@ -62,6 +85,9 @@ impl Module for DinoVisionTransformer {
     }
 }
 
+// TODO(prprabhu): This should be 3.
+const THRESH_FOR_REF_SELECTION: usize = 2;
+
 impl DinoVisionTransformer {
     fn get_intermediate_layers(&self, xs: &Tensor) -> Result<Tensor> {
         let xs = self.get_intermediate_layers_not_chunked(xs)?;
@@ -70,6 +96,14 @@ impl DinoVisionTransformer {
 
     fn get_intermediate_layers_not_chunked(&self, xs: &Tensor) -> Result<Tensor> {
         let xs = self.prepare_tokens_with_masks(xs)?;
+
+        for i in 0..self.config.depth {
+            if i == self.config.alt_start - 1 && xs.shape().dims()[1] >= THRESH_FOR_REF_SELECTION {
+                let b_idx =
+                    select_reference_view(&xs, ReferenceViewSelectionStrategy::SaddleBalanced)?;
+            }
+        }
+
         Ok(xs)
     }
 
@@ -82,7 +116,6 @@ impl DinoVisionTransformer {
         let xs = xs.broadcast_add(&self.interpolate_pos_encoding(&xs, w, h)?)?;
         // (b s) n c -> b s n c
         let xs = xs.reshape((b, s, xs.shape().dims()[1], xs.shape().dims()[2]))?;
-        dbg!(&xs.shape());
         Ok(xs)
     }
 

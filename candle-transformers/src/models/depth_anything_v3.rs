@@ -2,6 +2,7 @@ use candle::{Error, Module, Result, Tensor};
 use candle_nn::{VarBuilder, VarMap};
 
 mod dinov2;
+mod reference_view_selector;
 
 #[derive(Debug, Clone, Copy)]
 pub struct DepthAnythingV3Config {
