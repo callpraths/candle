@@ -28,6 +28,7 @@ pub struct DepthAnythingV3 {
 impl DepthAnythingV3 {
     pub fn new(config: DepthAnythingV3Config, mut vb: VarBuilder) -> Result<Self> {
         let vb = vb.pp("model");
+
         let backbone = dinov2::DinoVisionTransformer::new(config.backbone, vb.pp("backbone"))?;
         Ok(Self { backbone })
     }

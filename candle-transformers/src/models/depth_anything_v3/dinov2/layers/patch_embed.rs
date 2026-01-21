@@ -49,8 +49,8 @@ impl Module for PatchEmbed {
     fn forward(&self, xs: &Tensor) -> Result<Tensor> {
         self.ensure_input_is_correct_shape(xs)?;
         let xs = self.proj.forward(xs)?;
-        let (b, c, h, w) = xs.shape().dims4()?;
-        let xs = xs.reshape((b, c, h * w))?;
+        let (bs, c, h, w) = xs.shape().dims4()?;
+        let xs = xs.reshape((bs, c, h * w))?;
         let xs = xs.transpose(1, 2)?;
         Ok(xs)
     }

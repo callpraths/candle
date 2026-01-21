@@ -48,9 +48,11 @@ pub fn main() -> anyhow::Result<()> {
     println!("Processed images: {:?}", images.shape());
 
     let model = DepthAnythingV3::new(DepthAnythingV3Config::large(), vb)?;
-    let features = model.forward(&images)?;
 
-    println!("Features: {:?}", features.shape());
+    match model.forward(&images) {
+        Ok(features) => println!("Features: {:?}", features.shape()),
+        Err(err) => println!("Error: {:?}", err),
+    }
 
     Ok(())
 }
